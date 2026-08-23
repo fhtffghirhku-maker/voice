@@ -60,7 +60,6 @@ class RaiseHandDecisionView(View):
         if interaction.user.id != self.owner_id:
             return await interaction.response.send_message("❌ فقط مالك الروم يمكنه اتخاذ القرار!", ephemeral=True)
         
-        # إعطاء كافة صلاحيات التحدث والمشاركة
         await self.voice_channel.set_permissions(
             self.requester, 
             speak=True, 
@@ -138,7 +137,6 @@ class MemberSelectView(View):
                 await self.voice_channel.set_permissions(m, overwrite=None)
                 success_list.append(m.mention)
             elif self.action_type == "allow_speak":
-                # السماح بالتحدث مع الإبقاء على إمكانية رؤية الشات وإرسال الرسائل
                 await self.voice_channel.set_permissions(
                     m, 
                     speak=True, 
@@ -152,7 +150,6 @@ class MemberSelectView(View):
                     except Exception: pass
                 success_list.append(m.mention)
             elif self.action_type == "deny_speak":
-                # سحب صلاحية الصوت فقط مع ترك إمكانية رؤية القناة والشات للرغبة في رفع اليد
                 await self.voice_channel.set_permissions(
                     m, 
                     speak=False, 
@@ -325,29 +322,39 @@ class ChannelControlView(View):
             return False
         return True
 
+    async def _ensure_present_members_access(self):
+        """ضمان احتفاظ جميع الأعضاء المتواجدين حالياً بالوصول للشات واللوحة"""
+        for m in self.voice_channel.members:
+            perms = self.voice_channel.overwrites_for(m)
+            perms.view_channel = True
+            perms.read_message_history = True
+            perms.send_messages = True
+            await self.voice_channel.set_permissions(m, overwrite=perms)
+
     @button(label="قفل", style=discord.ButtonStyle.secondary, emoji="🔒", row=0)
     async def lock_btn(self, interaction: discord.Interaction, btn: Button):
         if not await self._check_owner(interaction): return
-        # قفل الدخول الصوتي فقط، مع الإبقاء على إمكانية القراءة
-        await self.voice_channel.set_permissions(interaction.guild.default_role, connect=False, read_message_history=True)
-        await interaction.response.send_message("🔒 تم قفل الروم.", ephemeral=True)
+        await self.voice_channel.set_permissions(interaction.guild.default_role, connect=False)
+        await self._ensure_present_members_access()
+        await interaction.response.send_message("🔒 تم قفل الروم عن الخارج (المتواجدون بالداخل يمكنهم استخدام اللوحة ورفع اليد).", ephemeral=True)
 
     @button(label="فتح", style=discord.ButtonStyle.success, emoji="🔓", row=0)
     async def unlock_btn(self, interaction: discord.Interaction, btn: Button):
         if not await self._check_owner(interaction): return
-        await self.voice_channel.set_permissions(interaction.guild.default_role, connect=True, read_message_history=True)
+        await self.voice_channel.set_permissions(interaction.guild.default_role, connect=True, view_channel=True)
         await interaction.response.send_message("🔓 تم فتح الروم للجميع.", ephemeral=True)
 
     @button(label="إخفاء", style=discord.ButtonStyle.secondary, emoji="🕶️", row=0)
     async def hide_btn(self, interaction: discord.Interaction, btn: Button):
         if not await self._check_owner(interaction): return
         await self.voice_channel.set_permissions(interaction.guild.default_role, view_channel=False)
+        await self._ensure_present_members_access()
         await interaction.response.send_message("🕶️ تم إخفاء الروم عن باقي أعضاء السيرفر.", ephemeral=True)
 
     @button(label="إظهار", style=discord.ButtonStyle.success, emoji="👁️", row=0)
     async def show_btn(self, interaction: discord.Interaction, btn: Button):
         if not await self._check_owner(interaction): return
-        await self.voice_channel.set_permissions(interaction.guild.default_role, view_channel=True, read_message_history=True)
+        await self.voice_channel.set_permissions(interaction.guild.default_role, view_channel=True)
         await interaction.response.send_message("👁️ تم إظهار الروم في القائمة.", ephemeral=True)
 
     @button(label="رفع اليد ✋", style=discord.ButtonStyle.primary, row=1)
@@ -358,12 +365,12 @@ class ChannelControlView(View):
         if interaction.user.id == owner_id:
             return await interaction.response.send_message("❌ أنت مالك الروم بالفعل!", ephemeral=True)
 
-        await interaction.response.send_message("✋ تم إرسال طلب لمالك الروم للسماح لك بالدخول/التحدث.", ephemeral=True)
+        await interaction.response.send_message("✋ تم إرسال طلب لمالك الروم للسماح لك بالتحدث/الدخول.", ephemeral=True)
 
         view = RaiseHandDecisionView(self.voice_channel, interaction.user, owner_id)
         owner_mention = owner.mention if owner else "مالك الروم"
         await self.voice_channel.send(
-            content=f"✋ {owner_mention}، العضو {interaction.user.mention} يطلب الإذن بالدخول/التحدث في الروم!",
+            content=f"✋ {owner_mention}، العضو {interaction.user.mention} يطلب الإذن بالتحدث/رفع الكتم!",
             view=view
         )
 
@@ -375,7 +382,6 @@ async def on_ready():
 
 @bot.event
 async def on_voice_state_update(member, before, after):
-    # عند دخول شخص لروم "اضغط لإنشاء روم"
     if after.channel and after.channel.id == MASTER_VOICE_ID:
         guild = member.guild
         category = guild.get_channel(CATEGORY_ID) if CATEGORY_ID else after.channel.category
@@ -383,7 +389,6 @@ async def on_voice_state_update(member, before, after):
         saved_name = user_saved_names.get(member.id)
         channel_name = saved_name if saved_name else f"🔊 | {member.display_name}"
 
-        # صلاحيات القناة عند الإنشاء: تفعيل read_message_history بشكل صريح لـ @everyone
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(
                 connect=True,
@@ -391,11 +396,9 @@ async def on_voice_state_update(member, before, after):
                 speak=True,
                 use_voice_activation=True,
                 send_messages=True,
-                read_message_history=True,  # 👈 تسمح برؤية كافة الرسائل السابقة بالكامل
+                read_message_history=True,
                 attach_files=True,
-                embed_links=True,
-                use_external_emojis=True,
-                use_external_stickers=True
+                embed_links=True
             ),
             member: discord.PermissionOverwrite(
                 connect=True,
@@ -404,11 +407,7 @@ async def on_voice_state_update(member, before, after):
                 use_voice_activation=True,
                 mute_members=True,
                 send_messages=True,
-                read_message_history=True,
-                attach_files=True,
-                embed_links=True,
-                use_external_emojis=True,
-                use_external_stickers=True
+                read_message_history=True
             )
         }
 
@@ -430,7 +429,7 @@ async def on_voice_state_update(member, before, after):
                 f"أهلاً بك {member.mention} في رومك الصوتي!\n\n"
                 "**⚡ تحكم سريع:** استخدم الأزرار بالأسفل للقفل، الفتح، الإخفاء، والإظهار.\n"
                 "**⚙️ تحكم متقدم:** اختر من القائمة المنسدلة للتحكم بالأعضاء والاستثناءات.\n"
-                "**✋ رفع اليد:** يمكن لأي عضو مكتوم استخدام زر 'رفع اليد' لطلب التحدث."
+                "**✋ رفع اليد:** يمكن لأي عضو مكتوم استخدام زر 'رفع اليد' للطلب من المالك فتح المايك."
             ),
             color=discord.Color.og_blurple()
         )
@@ -438,21 +437,16 @@ async def on_voice_state_update(member, before, after):
         try:
             await voice_channel.send(embed=embed, view=ChannelControlView(voice_channel))
         except Exception as e:
-            print(f"❌ خطأ أثناء إرسال الرسالة في شات الفويس: {e}")
+            print(f"❌ خطأ أثناء إرسال اللوحة: {e}")
 
-    # التعديل الهام: عند انضمام أي شخص لروم مؤقت موجود مسبقاً
     if after.channel and after.channel.id in temp_channels and after.channel != before.channel:
-        # التأكد من إعطائه صلاحية قراءة الشات ورؤيته حتى لو كان مكتوماً أو الروم مقفل
-        current_perms = after.channel.overwrites_for(member)
-        if not current_perms.read_message_history or not current_perms.view_channel:
-            await after.channel.set_permissions(
-                member, 
-                read_message_history=True, 
-                view_channel=True, 
-                send_messages=True
-            )
+        await after.channel.set_permissions(
+            member, 
+            view_channel=True, 
+            read_message_history=True, 
+            send_messages=True
+        )
 
-    # حذف الروم عند خروج آخر شخص منه
     if before.channel and before.channel.id in temp_channels:
         v_channel = before.channel
         if len(v_channel.members) == 0:
