@@ -69,11 +69,6 @@ class RaiseHandDecisionView(View):
             send_messages=True,
             read_message_history=True
         )
-        if self.requester.voice and self.requester.voice.mute:
-            try:
-                await self.requester.edit(mute=False)
-            except Exception:
-                pass
 
         for item in self.children: item.disabled = True
         await interaction.response.edit_message(content=f"✅ سمح المالك {interaction.user.mention} لـ {self.requester.mention} بالتحدث والإنضمام.", view=self)
@@ -145,9 +140,6 @@ class MemberSelectView(View):
                     read_message_history=True,
                     view_channel=True
                 )
-                if m.voice and m.voice.mute:
-                    try: await m.edit(mute=False)
-                    except Exception: pass
                 success_list.append(m.mention)
             elif self.action_type == "deny_speak":
                 await self.voice_channel.set_permissions(
@@ -158,9 +150,6 @@ class MemberSelectView(View):
                     view_channel=True, 
                     connect=True
                 )
-                if m.voice:
-                    try: await m.edit(mute=True)
-                    except Exception: pass
                 success_list.append(m.mention)
             elif self.action_type == "transfer" and len(members) == 1:
                 temp_channels[self.voice_channel.id] = m.id
@@ -170,7 +159,7 @@ class MemberSelectView(View):
             action_names = {
                 "allow_entry": "إعطاء إذن دخول ورؤية خاص لـ",
                 "kick": "طرد", "ban": "حظر", "unban": "إلغاء حظر",
-                "allow_speak": "إعطاء التحدث ورفع الكتم لـ", "deny_speak": "كتم الصوت (مع ترك الشات مفتوح) لـ"
+                "allow_speak": "إعطاء التحدث لـ", "deny_speak": "سحب التحدث (مع ترك الشات مفتوح) لـ"
             }
             act_text = action_names.get(self.action_type, "تطبيق الإجراء على")
             await interaction.response.send_message(f"✅ تم {act_text}: {', '.join(success_list)}", ephemeral=True)
@@ -186,15 +175,15 @@ class VoiceControlSelect(Select):
             discord.SelectOption(label="1. السماح لشخص بالدخول", value="allow_entry", emoji="🔑", description="إعطاء استثناء لشخص محدد للدخول والرؤية"),
             discord.SelectOption(label="2. تغيير اسم الروم", value="rename", emoji="✏️", description="تعديل اسم القناة وتذكر الاسم مستقبلاً"),
             discord.SelectOption(label="3. تحديد حد الأعضاء", value="limit", emoji="👥", description="تحديد عدد المتواجدين"),
-            discord.SelectOption(label="4. كتم القناة بالكامل", value="mute_all", emoji="🔇", description="كتم صوت الجميع (مع إبقاء الشات)"),
-            discord.SelectOption(label="5. إلغاء كتم القناة", value="unmute_all", emoji="🔊", description="إلغاء الكتم عن الجميع"),
+            discord.SelectOption(label="4. كتم القناة بالكامل", value="mute_all", emoji="🔇", description="منع الكلام في الروم (مع إبقاء الشات)"),
+            discord.SelectOption(label="5. إلغاء كتم القناة", value="unmute_all", emoji="🔊", description="إتاحة الكلام للجميع"),
             discord.SelectOption(label="6. حظر البث والكاميرا", value="toggle_stream", emoji="📹", description="منع/إتاحة مشاركة الشاشة الفيديو"),
             discord.SelectOption(label="7. نقل الملكية", value="transfer", emoji="👑", description="تحويل ملكية الروم لشخص آخر"),
             discord.SelectOption(label="8. طرد عضو من الروم", value="kick", emoji="🚫", description="طرد عضو أو أعضاء من الروم"),
             discord.SelectOption(label="9. حظر عضو من الروم", value="ban", emoji="🔨", description="منع أعضاء من الدخول"),
             discord.SelectOption(label="10. إلغاء حظر عضو", value="unban", emoji="🤝", description="السماح لأعضاء محظورين بالعودة"),
-            discord.SelectOption(label="11. إعطاء صلاحية التحدث", value="allow_speak", emoji="🎙️", description="إلغاء كتم أعضاء محددين"),
-            discord.SelectOption(label="12. سحب صلاحية التحدث", value="deny_speak", emoji="🤐", description="كتم صوت أعضاء محددين"),
+            discord.SelectOption(label="11. إعطاء صلاحية التحدث", value="allow_speak", emoji="🎙️", description="إلغاء منع الكلام عن أعضاء محددين"),
+            discord.SelectOption(label="12. سحب صلاحية التحدث", value="deny_speak", emoji="🤐", description="منع الكلام عن أعضاء محددين"),
             discord.SelectOption(label="13. تنبيه المتواجدين (Ping)", value="ping", emoji="🔔", description="إرسال تنبيه لكافة المتواجدين بالروم"),
             discord.SelectOption(label="14. تغيير معدل الصوت (Bitrate)", value="bitrate", emoji="📶", description="ضبط جودة الصوت"),
             discord.SelectOption(label="15. مطالبات المالك (Claim)", value="claim", emoji="⚡", description="استلام الملكية إذا خرج المالك"),
@@ -245,18 +234,11 @@ class VoiceControlSelect(Select):
 
         elif choice == "mute_all":
             await self.voice_channel.set_permissions(guild.default_role, speak=False, send_messages=True, read_message_history=True)
-            for m in self.voice_channel.members:
-                if m.id != owner_id:
-                    try: await m.edit(mute=True)
-                    except Exception: pass
-            await interaction.response.send_message("🔇 تم كتم صوت جميع المتواجدين (مع إبقاء الشات متاحاً لرؤية اللوحة).", ephemeral=True)
+            await interaction.response.send_message("🔇 تم إيقاف المايكات للجميع عبر الصلاحيات (مع إبقاء الشات متاحاً).", ephemeral=True)
 
         elif choice == "unmute_all":
             await self.voice_channel.set_permissions(guild.default_role, speak=True, use_voice_activation=True, send_messages=True, read_message_history=True)
-            for m in self.voice_channel.members:
-                try: await m.edit(mute=False)
-                except Exception: pass
-            await interaction.response.send_message("🔊 تم السماح بالتحدث للجميع وإلغاء الكتم.", ephemeral=True)
+            await interaction.response.send_message("🔊 تم السماح بالتحدث للجميع.", ephemeral=True)
 
         elif choice == "toggle_stream":
             current_perms = self.voice_channel.overwrites_for(guild.default_role)
@@ -297,9 +279,6 @@ class VoiceControlSelect(Select):
                 use_external_emojis=True,
                 use_external_stickers=True
             )
-            for m in self.voice_channel.members:
-                try: await m.edit(mute=False)
-                except Exception: pass
             await interaction.response.send_message("🔄 تم إعادة ضبط إعدادات الروم للافتراضي.", ephemeral=True)
 
         elif choice == "delete":
@@ -323,12 +302,14 @@ class ChannelControlView(View):
         return True
 
     async def _ensure_present_members_access(self):
-        """ضمان احتفاظ جميع الأعضاء المتواجدين حالياً بالوصول للشات واللوحة"""
+        """ضمان احتفاظ جميع الأعضاء المتواجدين حالياً بالوصول الكامل والتحدث"""
         for m in self.voice_channel.members:
             perms = self.voice_channel.overwrites_for(m)
             perms.view_channel = True
             perms.read_message_history = True
             perms.send_messages = True
+            perms.speak = True
+            perms.use_voice_activation = True
             await self.voice_channel.set_permissions(m, overwrite=perms)
 
     @button(label="قفل", style=discord.ButtonStyle.secondary, emoji="🔒", row=0)
@@ -336,7 +317,7 @@ class ChannelControlView(View):
         if not await self._check_owner(interaction): return
         await self.voice_channel.set_permissions(interaction.guild.default_role, connect=False)
         await self._ensure_present_members_access()
-        await interaction.response.send_message("🔒 تم قفل الروم عن الخارج (المتواجدون بالداخل يمكنهم استخدام اللوحة ورفع اليد).", ephemeral=True)
+        await interaction.response.send_message("🔒 تم قفل الروم عن الخارج (المتواجدون يمكنهم التحدث ورؤية الشات).", ephemeral=True)
 
     @button(label="فتح", style=discord.ButtonStyle.success, emoji="🔓", row=0)
     async def unlock_btn(self, interaction: discord.Interaction, btn: Button):
@@ -373,6 +354,34 @@ class ChannelControlView(View):
             content=f"✋ {owner_mention}، العضو {interaction.user.mention} يطلب الإذن بالتحدث/رفع الكتم!",
             view=view
         )
+
+# --- دالة نشر لوحة التحكم ---
+
+async def send_control_panel(channel, member):
+    embed = discord.Embed(
+        title="🎮 لوحة تحكم الروم الصوتي",
+        description=(
+            f"أهلاً بك {member.mention} في رومك الصوتي!\n\n"
+            "**⚡ تحكم سريع:** استخدم الأزرار بالأسفل للقفل، الفتح، الإخفاء، والإظهار.\n"
+            "**⚙️ تحكم متقدم:** اختر من القائمة المنسدلة للتحكم بالأعضاء والاستثناءات.\n"
+            "**✋ رفع اليد:** يمكن لأي عضو مكتوم استخدام زر 'رفع اليد' للطلب من المالك فتح المايك."
+        ),
+        color=discord.Color.og_blurple()
+    )
+    await channel.send(embed=embed, view=ChannelControlView(channel))
+
+# --- أمر استدعاء اللوحة يدوياً ---
+
+@bot.command(name="control")
+async def control_cmd(ctx):
+    if not ctx.author.voice or not ctx.author.voice.channel:
+        return await ctx.send("❌ يجب أن تكون داخل الروم الصوتي لإعادة نشر اللوحة!")
+    
+    v_channel = ctx.author.voice.channel
+    if v_channel.id not in temp_channels:
+        return await ctx.send("❌ هذه القناة ليست روم مؤقت تابع للبوت!")
+
+    await send_control_panel(v_channel, ctx.author)
 
 # --- الأحداث والتنفيذ التلقائي ---
 
@@ -423,28 +432,22 @@ async def on_voice_state_update(member, before, after):
 
         await asyncio.sleep(0.5)
 
-        embed = discord.Embed(
-            title="🎮 لوحة تحكم الروم الصوتي",
-            description=(
-                f"أهلاً بك {member.mention} في رومك الصوتي!\n\n"
-                "**⚡ تحكم سريع:** استخدم الأزرار بالأسفل للقفل، الفتح، الإخفاء، والإظهار.\n"
-                "**⚙️ تحكم متقدم:** اختر من القائمة المنسدلة للتحكم بالأعضاء والاستثناءات.\n"
-                "**✋ رفع اليد:** يمكن لأي عضو مكتوم استخدام زر 'رفع اليد' للطلب من المالك فتح المايك."
-            ),
-            color=discord.Color.og_blurple()
-        )
-
         try:
-            await voice_channel.send(embed=embed, view=ChannelControlView(voice_channel))
+            await send_control_panel(voice_channel, member)
         except Exception as e:
             print(f"❌ خطأ أثناء إرسال اللوحة: {e}")
 
+    # عند انضمام أي عضو أو نقله للروم، يتم منحه الصلاحيات فوراً دون كتم
     if after.channel and after.channel.id in temp_channels and after.channel != before.channel:
-        await after.channel.set_permissions(
+        v_channel = after.channel
+        await v_channel.set_permissions(
             member, 
             view_channel=True, 
             read_message_history=True, 
-            send_messages=True
+            send_messages=True,
+            speak=True,
+            use_voice_activation=True,
+            connect=True
         )
 
     if before.channel and before.channel.id in temp_channels:
