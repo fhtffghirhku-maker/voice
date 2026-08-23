@@ -8,7 +8,7 @@ import asyncio
 if sys.version_info >= (3, 14):
     try:
         import discord
-        if not hasa
+        if not hasattr(discord.Interaction, '__class_getitem__'):
             discord.Interaction.__class_getitem__ = classmethod(lambda cls, item: cls)
     except Exception:
         pass
